@@ -1,0 +1,43 @@
+# 「配信アーカイブ」タブの一覧（data/movies.json）を1時間ごとに作り直す
+# APIキーは、公式サイトの Settings → Secrets and variables → Actions に
+# YOUTUBE_API_KEY という名前で入れてある。
+name: 動画リストの自動更新
+
+on:
+  schedule:
+    - cron: "17 * * * *" # 毎時17分（日本時間でも毎時17分）
+  workflow_dispatch: # Actions の画面から手で動かすこともできる
+
+permissions:
+  contents: write
+
+concurrency: update-movies
+
+jobs:
+  update:
+    # 公式サイトでだけ動かす（Mochi082 のほうにはキーがないため）
+    if: github.repository == 'fmmoimoi/officialsite'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: YouTubeから一覧を作る
+        run: node tools/update_movies.mjs
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+
+      - name: 変わっていたら保存する
+        run: |
+          git add data/movies.json
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "動画リストを自動更新"
+          git push
